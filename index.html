@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tasks UI — Hasura GraphQL</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+
+    h2 {
+      margin-bottom: 15px;
+    }
+
+    input, button {
+      padding: 8px;
+      margin: 5px 0;
+      font-size: 14px;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .task {
+      background: #fff;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .actions button {
+      margin-left: 8px;
+      background: #eee;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 4px;
+    }
+
+    .actions button:hover {
+      background: #ddd;
+    }
+
+    .completed {
+      text-decoration: line-through;
+      color: #888;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h2>📝 Simple Tasks UI (Hasura GraphQL)</h2>
+
+  <div>
+    <input id="title" placeholder="Task title" />
+    <button onclick="addTask()">Add Task</button>
+  </div>
+
+  <h3>All Tasks</h3>
+  <div id="tasks"></div>
+
+  <script>
+    const HASURA_URL = "http://localhost:8080/v1/graphql";
+
+    // Helper function for GraphQL requests
+    async function graphql(query, variables = {}) {
+      const response = await fetch(HASURA_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables })
+      });
+
+      return response.json();
+    }
+
+    // Load all tasks
+    async function loadTasks() {
+      const query = `
+        query {
+          tasks(order_by: {id: asc}) {
+            id
+            title
+            status
+          }
+        }
+      `;
+
+      const result = await graphql(query);
+      const tasks = result.data.tasks;
+
+      const container = document.getElementById("tasks");
+      container.innerHTML = "";
+
+      tasks.forEach(task => {
+        container.innerHTML += `
+          <div class="task">
+            <div class="${task.status === "completed" ? "completed" : ""}">
+              <b>${task.title}</b>
+              <br>
+              <small>Status: ${task.status}</small>
+            </div>
+
+            <div class="actions">
+              <button onclick="completeTask(${task.id})">✔ Complete</button>
+              <button onclick="deleteTask(${task.id})">🗑 Delete</button>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // Add new task
+    async function addTask() {
+      const title = document.getElementById("title").value;
+      if (!title.trim()) return;
+
+      const query = `
+        mutation($title: String!) {
+          insert_tasks_one(object: { title: $title }) {
+            id
+          }
+        }
+      `;
+
+      await graphql(query, { title });
+      document.getElementById("title").value = "";
+      loadTasks();
+    }
+
+    // Mark task as completed
+    async function completeTask(id) {
+      const query = `
+        mutation($id: Int!) {
+          update_tasks_by_pk(
+            pk_columns: { id: $id },
+            _set: { status: "completed" }
+          ) {
+            id
+          }
+        }
+      `;
+
+      await graphql(query, { id });
+      loadTasks();
+    }
+
+    // Delete a task
+    async function deleteTask(id) {
+      const query = `
+        mutation($id: Int!) {
+          delete_tasks_by_pk(id: $id) {
+            id
+          }
+        }
+      `;
+
+      await graphql(query, { id });
+      loadTasks();
+    }
+
+    loadTasks();
+  </script>
+
+</body>
+</html>
